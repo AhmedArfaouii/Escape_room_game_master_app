@@ -160,6 +160,7 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "rooms", "background_image_path", "background_image_path TEXT")
     _ensure_column(conn, "rooms", "slug", "slug TEXT")
     _ensure_column(conn, "rooms", "clue_count", "clue_count INTEGER NOT NULL DEFAULT 3")
+    _ensure_column(conn, "rooms", "phone_address", "phone_address TEXT")
     for n in (1, 2, 3):
         _ensure_column(conn, "room_audio_settings", f"sfx{n}_volume", f"sfx{n}_volume INTEGER NOT NULL DEFAULT 100")
         _ensure_column(conn, "room_audio_settings", f"sfx{n}_muted", f"sfx{n}_muted INTEGER NOT NULL DEFAULT 0")
@@ -191,6 +192,7 @@ def _row_to_room(row: sqlite3.Row) -> Room:
         background_image_path=row["background_image_path"],
         slug=row["slug"] if "slug" in row.keys() else None,
         clue_count=row["clue_count"] if "clue_count" in row.keys() else 3,
+        phone_address=row["phone_address"] if "phone_address" in row.keys() else None,
     )
 
 
@@ -234,6 +236,7 @@ def update_room(room_id: int, **fields) -> None:
         "background_image_path",
         "slug",
         "clue_count",
+        "phone_address",
     }
     columns = [key for key in fields if key in allowed]
     if not columns:

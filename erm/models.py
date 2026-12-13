@@ -15,6 +15,7 @@ class Room:
     background_image_path: Optional[str] = None
     slug: Optional[str] = None
     clue_count: int = 3
+    phone_address: Optional[str] = None
 
 
 @dataclass

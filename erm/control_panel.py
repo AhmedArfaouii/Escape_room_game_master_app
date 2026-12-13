@@ -34,6 +34,7 @@ from PyQt6.QtWidgets import (
 )
 
 from erm import audio, database, turso
+from erm.props import DEFAULT_PHONE_ADDRESS, PropClient
 from erm.paths import resolve_path, to_portable_path
 from erm.constants import APP_VERSION, AUDIO_EXTENSIONS
 from erm.player_window import PlayerWindow
@@ -417,6 +418,8 @@ class ControlPanelWindow(QMainWindow):
         self._video_finished_callback: Optional[Callable[[], None]] = None
         self._feed_separator: Optional[QListWidgetItem] = None
         self._current_booking: Optional[dict] = None
+        self.phone_client = PropClient(self)
+        self.phone_client.finished.connect(self._on_phone_reply)
 
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
@@ -877,6 +880,30 @@ class ControlPanelWindow(QMainWindow):
         self.reset_button.setObjectName("dangerButton")
         self.reset_button.clicked.connect(self._on_reset_game)
         content_layout.addWidget(self.reset_button)
+
+        content_layout.addWidget(self._build_section_separator())
+
+        phone_header = QLabel("Phone")
+        phone_header.setObjectName("sectionHeader")
+        content_layout.addWidget(phone_header)
+        phone_row = QHBoxLayout()
+        phone_row.setSpacing(6)
+        self.ring_phone_button = QPushButton("📞 Ring phone")
+        self.ring_phone_button.setObjectName("sfxButton")
+        self.ring_phone_button.setToolTip("Ring the phone. Right-click to set the phone's address.")
+        self.ring_phone_button.clicked.connect(self._on_ring_phone)
+        self.ring_phone_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.ring_phone_button.customContextMenuRequested.connect(self._on_phone_context_menu)
+        phone_row.addWidget(self.ring_phone_button, stretch=2)
+        self.stop_phone_button = QPushButton("Stop")
+        self.stop_phone_button.setObjectName("dangerButton")
+        self.stop_phone_button.setToolTip("Stop the ringing and any message playing")
+        self.stop_phone_button.clicked.connect(self._on_stop_phone)
+        phone_row.addWidget(self.stop_phone_button, stretch=1)
+        content_layout.addLayout(phone_row)
+        self.phone_status_label = QLabel("")
+        self.phone_status_label.setStyleSheet("color: #5A6178; font-size: 11px;")
+        content_layout.addWidget(self.phone_status_label)
 
         content_layout.addWidget(self._build_section_separator())
 
@@ -1560,6 +1587,39 @@ class ControlPanelWindow(QMainWindow):
             database.update_audio_settings(self.room_id, **{f"sfx{n}_path": None})
             self.audio_settings = database.get_audio_settings(self.room_id)
             self._refresh_audio_mixer()
+
+    # ------------------------------------------------------------------
+    # Phone prop (ESP32 over Wi-Fi)
+    # ------------------------------------------------------------------
+
+    def _phone_address(self) -> str:
+        room = getattr(self, "room", None)
+        return (room.phone_address if room and room.phone_address else DEFAULT_PHONE_ADDRESS)
+
+    def _on_ring_phone(self) -> None:
+        self.phone_status_label.setText(f"Ringing {self._phone_address()}...")
+        self.phone_client.send(self._phone_address(), "/ring", "Ring")
+
+    def _on_stop_phone(self) -> None:
+        self.phone_status_label.setText("Stopping...")
+        self.phone_client.send(self._phone_address(), "/stop", "Stop")
+
+    def _on_phone_reply(self, ok: bool, message: str) -> None:
+        color = "#4ADE80" if ok else "#F87171"
+        self.phone_status_label.setStyleSheet(f"color: {color}; font-size: 11px;")
+        self.phone_status_label.setText(message)
+
+    def _on_phone_context_menu(self, _pos) -> None:
+        address, ok = QInputDialog.getText(
+            self, "Phone address",
+            "Phone address (name like phone.local, or an IP like 192.168.1.50):",
+            text=self._phone_address(),
+        )
+        if ok and address.strip():
+            database.update_room(self.room_id, phone_address=address.strip())
+            self.room = database.get_room(self.room_id)
+            self.phone_status_label.setStyleSheet("color: #5A6178; font-size: 11px;")
+            self.phone_status_label.setText(f"Phone address: {address.strip()}")
 
     # ------------------------------------------------------------------
     # Per-video volume sub-mixer
